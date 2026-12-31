@@ -98,21 +98,37 @@ export async function onRequestPost(context) {
 
   // 2. Fallback: Cloudflare Workers AI Binding (env.AI)
   if (env && typeof env.AI?.run === 'function') {
-    const cfModel = env.CF_AI_MODEL || '@cf/meta/llama-3.1-8b-instruct';
+    const primaryModel = (requestedModel && requestedModel.startsWith('@cf/') && requestedModel !== '@cf/meta/llama-3.1-8b-instruct')
+      ? requestedModel
+      : (env.CF_AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+    const candidates = Array.from(new Set([
+      primaryModel,
+      '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+      '@cf/meta/llama-3.1-8b-instruct-fast'
+    ]));
     const messages = [];
     if (systemInstruction) messages.push({ role: 'system', content: systemInstruction });
     messages.push({ role: 'user', content: prompt });
 
-    try {
-      const aiRes = await env.AI.run(cfModel, { messages });
-      const text = (aiRes?.response || aiRes?.result?.response || '').trim();
-      if (!text) {
-        return jsonResponse({ ok: false, error: 'Workers AI ไม่ส่งข้อความตอบกลับ' }, 502);
+    let lastErr = null;
+    for (const cfModel of candidates) {
+      try {
+        const aiRes = await env.AI.run(cfModel, { messages });
+        const text = (
+          aiRes?.response ||
+          aiRes?.result?.response ||
+          aiRes?.choices?.[0]?.message?.content ||
+          ''
+        ).trim();
+        if (text) {
+          return jsonResponse({ ok: true, text, provider: 'workers-ai', model: cfModel });
+        }
+        lastErr = new Error('Workers AI ไม่ส่งข้อความตอบกลับ');
+      } catch (err) {
+        lastErr = err;
       }
-      return jsonResponse({ ok: true, text, provider: 'workers-ai', model: cfModel });
-    } catch (err) {
-      return jsonResponse({ ok: false, error: `Workers AI error: ${err.message}` }, 502);
     }
+    return jsonResponse({ ok: false, error: `Workers AI error: ${lastErr?.message || 'ไม่ทราบสาเหตุ'}` }, 502);
   }
 
   return jsonResponse({

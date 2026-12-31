@@ -63,7 +63,7 @@ export async function onRequestGet(context) {
   const aiProvider = hasGemini ? 'gemini' : (hasWorkersAi ? 'workers-ai' : '');
   const aiModel = hasGemini
     ? (typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL.trim() ? env.GEMINI_MODEL.trim() : 'gemini-2.5-flash')
-    : (hasWorkersAi ? (typeof env.CF_AI_MODEL === 'string' && env.CF_AI_MODEL.trim() ? env.CF_AI_MODEL.trim() : '@cf/meta/llama-3.1-8b-instruct') : '');
+    : (hasWorkersAi ? (typeof env.CF_AI_MODEL === 'string' && env.CF_AI_MODEL.trim() ? env.CF_AI_MODEL.trim() : '@cf/meta/llama-3.3-70b-instruct-fp8-fast') : '');
 
   return jsonResponse({
     ok: true,

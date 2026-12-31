@@ -1420,7 +1420,7 @@ end $$;</pre>
         <select id="aiProviderSelect" onchange="handleAiProviderChange(this.value)" class="w-full px-3.5 py-2.5 rounded-xl bg-notion-sidebar dark:bg-notion-darkBg border border-notion-border dark:border-notion-darkBorder focus:outline-none text-sm">
           <option value="gemini">Google Gemini API (ใช้ API Key ของคุณ)</option>
           <option value="openai">OpenAI / OpenAI-Compatible API (เช่น OpenAI, Groq, OpenRouter)</option>
-          <option value="proxy">Cloudflare Pages Proxy (/api/ai — สำหรับทีม/เว็บที่ Deploy แล้ว)</option>
+          <option value="proxy">Cloudflare AI Proxy (/api/ai — พร้อมใช้งานบนเว็บที่ Deploy แล้ว)</option>
         </select>
       </div>
 
@@ -1450,7 +1450,7 @@ end $$;</pre>
       </div>
 
       <div id="aiProxyNote" class="hidden p-3.5 rounded-xl bg-notion-sidebar dark:bg-notion-darkBg border border-notion-border dark:border-notion-darkBorder text-xs text-notion-muted dark:text-notion-darkMuted leading-relaxed">
-        โหมดนี้จะส่งคำขอไปที่ <code>/api/ai</code> บน Cloudflare Pages Function (ไฟล์ <code>functions/api/ai.js</code>) โดยใช้ตัวแปร <code>GEMINI_API_KEY</code> หรือ Workers AI <code>AI</code> binding ที่ตั้งค่าไว้ใน Cloudflare Dashboard โดยไม่ต้องใส่ Key ในเบราว์เซอร์
+        โหมดนี้จะส่งคำขอไปที่ <code>/api/ai</code> บน Cloudflare Worker โดยใช้ <code>GEMINI_API_KEY</code> (หากตั้งค่าไว้) หรือ Cloudflare Workers AI (<code>env.AI</code>) อัตโนมัติ โดยไม่ต้องใส่ Key ในเบราว์เซอร์
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-notion-border dark:border-notion-darkBorder">
@@ -5990,7 +5990,15 @@ end $$;</pre>
         const res = await fetch('/api/config', { cache: 'no-store' });
         if (!res.ok) return null;
         const cfg = await res.json();
-        if (!cfg || !cfg.ok || !cfg.supabaseConfigured) return cfg;
+        if (!cfg || !cfg.ok) return cfg;
+
+        if (cfg.aiConfigured && !aiState.apiKey) {
+          aiState.provider = 'proxy';
+          if (cfg.aiModel) aiState.model = cfg.aiModel;
+          renderAiStatusBanner();
+        }
+
+        if (!cfg.supabaseConfigured) return cfg;
 
         collabState.managedByServer = true;
         collabState.serverAutoConnect = cfg.autoConnect !== false;
@@ -6308,7 +6316,7 @@ end $$;</pre>
       if (!dot || !label) return;
       if (aiState.provider === 'proxy') {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
-        label.textContent = `พร้อมใช้งาน: Cloudflare Pages Proxy (/api/ai • ${aiState.model || 'gemini-2.5-flash'})`;
+        label.textContent = `พร้อมใช้งาน: Cloudflare AI Proxy (/api/ai • ${aiState.model || '@cf/meta/llama-3.1-8b-instruct'})`;
       } else if (aiState.apiKey) {
         dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
         const provName = aiState.provider === 'openai' ? 'OpenAI-Compatible' : 'Google Gemini';

@@ -57,12 +57,23 @@ export async function onRequestGet(context) {
   const safeKey = !!rawKey && !isUnsafeServiceRoleKey(rawKey);
   const supabaseConfigured = validUrl && safeKey;
 
+  const hasGemini = typeof env.GEMINI_API_KEY === 'string' && env.GEMINI_API_KEY.trim().length > 0;
+  const hasWorkersAi = !!(env.AI && typeof env.AI.run === 'function');
+  const aiConfigured = hasGemini || hasWorkersAi;
+  const aiProvider = hasGemini ? 'gemini' : (hasWorkersAi ? 'workers-ai' : '');
+  const aiModel = hasGemini
+    ? (typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL.trim() ? env.GEMINI_MODEL.trim() : 'gemini-2.5-flash')
+    : (hasWorkersAi ? (typeof env.CF_AI_MODEL === 'string' && env.CF_AI_MODEL.trim() ? env.CF_AI_MODEL.trim() : '@cf/meta/llama-3.1-8b-instruct') : '');
+
   return jsonResponse({
     ok: true,
     supabaseConfigured,
     supabaseUrl: supabaseConfigured ? rawUrl : '',
     supabaseKey: supabaseConfigured ? rawKey : '',
     defaultRoomId,
-    autoConnect
+    autoConnect,
+    aiConfigured,
+    aiProvider,
+    aiModel
   });
 }

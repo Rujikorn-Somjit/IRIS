@@ -6,6 +6,9 @@
     "directory": ".",
     "binding": "ASSETS"
   },
+  "ai": {
+    "binding": "AI"
+  },
   "vars": {
     "SUPABASE_DEFAULT_ROOM": "iris-main",
     "SUPABASE_URL": "https://vuwkhgzbiolnijivgcyp.supabase.co"

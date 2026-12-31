@@ -58,6 +58,7 @@ export async function onRequestPost(context) {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.7,
+        maxOutputTokens: 2048,
         ...(jsonMode ? { responseMimeType: 'application/json' } : {})
       }
     };
@@ -113,7 +114,17 @@ export async function onRequestPost(context) {
     let lastErr = null;
     for (const cfModel of candidates) {
       try {
-        const aiRes = await env.AI.run(cfModel, { messages });
+        const baseInput = { messages, max_tokens: 2048, temperature: 0.7 };
+        let aiRes;
+        if (jsonMode) {
+          try {
+            aiRes = await env.AI.run(cfModel, { ...baseInput, response_format: { type: 'json_object' } });
+          } catch {
+            aiRes = await env.AI.run(cfModel, baseInput);
+          }
+        } else {
+          aiRes = await env.AI.run(cfModel, baseInput);
+        }
         const text = (
           aiRes?.response ||
           aiRes?.result?.response ||

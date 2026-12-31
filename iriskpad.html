@@ -6491,7 +6491,7 @@ end $$;</pre>
     function extractJsonFromAiText(rawText) {
       const cleaned = String(rawText || '').trim();
       const fenced = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
-      const candidate = fenced ? fenced[1].trim() : cleaned;
+      const candidate = (fenced ? fenced[1] : cleaned).replace(/^```(?:json)?\s*/i, '').trim();
       try {
         return JSON.parse(candidate);
       } catch {
@@ -6504,6 +6504,39 @@ end $$;</pre>
         const endArr = candidate.lastIndexOf(']');
         if (startArr !== -1 && endArr > startArr) {
           try { return JSON.parse(candidate.slice(startArr, endArr + 1)); } catch {}
+        }
+        // Recover complete objects from a truncated JSON array (e.g. {"cards":[{...},{...},{"title":"...)
+        if (startArr !== -1) {
+          const recovered = [];
+          let depth = 0;
+          let objStart = -1;
+          let inStr = false;
+          let escaped = false;
+          for (let i = startArr + 1; i < candidate.length; i++) {
+            const ch = candidate[i];
+            if (inStr) {
+              if (escaped) { escaped = false; }
+              else if (ch === '\\') { escaped = true; }
+              else if (ch === '"') { inStr = false; }
+              continue;
+            }
+            if (ch === '"') { inStr = true; continue; }
+            if (ch === '{') {
+              if (depth === 0) objStart = i;
+              depth++;
+            } else if (ch === '}') {
+              depth--;
+              if (depth === 0 && objStart !== -1) {
+                try {
+                  recovered.push(JSON.parse(candidate.slice(objStart, i + 1)));
+                } catch {}
+                objStart = -1;
+              }
+            }
+          }
+          if (recovered.length > 0) {
+            return /"cards"\s*:/.test(candidate) ? { cards: recovered } : recovered;
+          }
         }
         return null;
       }

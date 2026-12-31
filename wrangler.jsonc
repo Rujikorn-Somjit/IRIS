@@ -6,6 +6,9 @@
     "directory": ".",
     "binding": "ASSETS"
   },
+  "vars": {
+    "SUPABASE_DEFAULT_ROOM": "iris-main"
+  },
   "observability": {
     "enabled": true,
     "traces": {

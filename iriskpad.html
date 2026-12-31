@@ -1293,15 +1293,27 @@
   room_id text primary key,
   payload jsonb not null,
   updated_by text,
-  updated_at timestamptz default now()
+  updated_at timestamptz not null default now()
 );
 
 alter table public.iriskpad_rooms enable row level security;
 
+drop policy if exists "iriskpad_public_rw" on public.iriskpad_rooms;
 create policy "iriskpad_public_rw" on public.iriskpad_rooms
   for all using (true) with check (true);
 
-alter publication supabase_realtime add table public.iriskpad_rooms;</pre>
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'iriskpad_rooms'
+  ) then
+    alter publication supabase_realtime add table public.iriskpad_rooms;
+  end if;
+end $$;</pre>
       </details>
     </div>
   </dialog>
@@ -2033,6 +2045,8 @@ alter publication supabase_realtime add table public.iriskpad_rooms;</pre>
       displayName: '',
       supabaseUrl: '',
       supabaseKey: '',
+      serverAutoConnect: false,
+      managedByServer: false,
       clientId: 'cli_' + Math.random().toString(36).slice(2, 10),
       onlineUsers: [],
       isApplyingRemote: false
@@ -5970,6 +5984,33 @@ alter publication supabase_realtime add table public.iriskpad_rooms;</pre>
       }
     }
 
+    async function loadRemoteSupabaseConfig() {
+      if (!/^https?:$/i.test(window.location.protocol)) return null;
+      try {
+        const res = await fetch('/api/config', { cache: 'no-store' });
+        if (!res.ok) return null;
+        const cfg = await res.json();
+        if (!cfg || !cfg.ok || !cfg.supabaseConfigured) return cfg;
+
+        collabState.managedByServer = true;
+        collabState.serverAutoConnect = cfg.autoConnect !== false;
+
+        if (cfg.supabaseUrl) collabState.supabaseUrl = cfg.supabaseUrl;
+        if (cfg.supabaseKey) collabState.supabaseKey = cfg.supabaseKey;
+
+        const params = new URLSearchParams(window.location.search);
+        const urlRoom = params.get('room');
+        if (urlRoom && urlRoom.trim()) {
+          collabState.roomId = urlRoom.trim().slice(0, 48);
+        } else if (!collabState.roomId) {
+          collabState.roomId = String(cfg.defaultRoomId || 'iris-main').trim().slice(0, 48);
+        }
+        return cfg;
+      } catch (e) {
+        return null;
+      }
+    }
+
     function saveSupabaseConfig() {
       try {
         localStorage.setItem(STORAGE_KEY_SUPABASE_CFG, JSON.stringify({
@@ -6117,23 +6158,31 @@ alter publication supabase_realtime add table public.iriskpad_rooms;</pre>
       }
     }
 
-    window.connectSupabaseRoom = async function (event) {
+    window.connectSupabaseRoom = async function (event, opts = {}) {
+      const fromForm = !!event;
+      const silent = !!opts.silent;
       if (event) event.preventDefault();
-      const displayName = document.getElementById('collabDisplayName').value.trim() || 'ผู้ใช้งาน';
-      const roomId = document.getElementById('collabRoomId').value.trim();
-      const url = document.getElementById('collabSupabaseUrl').value.trim();
-      const key = document.getElementById('collabSupabaseKey').value.trim();
+
+      const displayNameEl = document.getElementById('collabDisplayName');
+      const roomIdEl = document.getElementById('collabRoomId');
+      const urlEl = document.getElementById('collabSupabaseUrl');
+      const keyEl = document.getElementById('collabSupabaseKey');
+
+      const displayName = (fromForm ? displayNameEl?.value : (displayNameEl?.value || collabState.displayName || '')).trim() || 'ผู้ใช้งาน';
+      const roomId = (fromForm ? roomIdEl?.value : (collabState.roomId || roomIdEl?.value || '')).trim();
+      const url = (fromForm ? urlEl?.value : (collabState.supabaseUrl || urlEl?.value || '')).trim();
+      const key = (fromForm ? keyEl?.value : (collabState.supabaseKey || keyEl?.value || '')).trim();
 
       if (!roomId || !url || !key) {
-        showToast('กรุณากรอกรหัสห้อง, Supabase URL และ Anon Key ให้ครบ');
+        if (!silent) showToast('กรุณากรอกรหัสห้อง, Supabase URL และ Anon Key ให้ครบ');
         return;
       }
       if (isUnsafeServiceRoleKey(key)) {
-        showToast('ห้ามใช้ service_role / secret key ในเบราว์เซอร์! กรุณาใช้ anon key เท่านั้น');
+        if (!silent) showToast('ห้ามใช้ service_role / secret key ในเบราว์เซอร์! กรุณาใช้ anon key เท่านั้น');
         return;
       }
       if (!window.supabase || typeof window.supabase.createClient !== 'function') {
-        showToast('ไม่สามารถโหลดไลบรารี Supabase ได้ ระบบจะทำงานแบบออฟไลน์ต่อ');
+        if (!silent) showToast('ไม่สามารถโหลดไลบรารี Supabase ได้ ระบบจะทำงานแบบออฟไลน์ต่อ');
         return;
       }
 
@@ -6199,7 +6248,7 @@ alter publication supabase_realtime add table public.iriskpad_rooms;</pre>
         console.error('Supabase connect failed:', err);
         collabState.connected = false;
         renderCollabStatusUI();
-        showToast('เชื่อมต่อ Supabase ไม่สำเร็จ ตรวจสอบ URL/Key/SQL แล้วลองใหม่');
+        if (!silent) showToast('เชื่อมต่อ Supabase ไม่สำเร็จ ตรวจสอบ URL/Key/SQL แล้วลองใหม่');
       }
     };
 
@@ -7793,6 +7842,9 @@ alter publication supabase_realtime add table public.iriskpad_rooms;</pre>
       window.addEventListener('online', () => {
         updateNetworkBanner(false);
         showToast('กลับมาออนไลน์แล้ว', 'info');
+        if (!collabState.connected && collabState.roomId && collabState.supabaseUrl && collabState.supabaseKey && (!collabState.managedByServer || collabState.serverAutoConnect !== false)) {
+          connectSupabaseRoom(null, { silent: true });
+        }
       });
       window.addEventListener('beforeunload', (e) => {
         if (saveTimer !== null || (voiceState.recorder && voiceState.recorder.state === 'recording') || aiState.busy) {
@@ -7831,10 +7883,20 @@ alter publication supabase_realtime add table public.iriskpad_rooms;</pre>
       setSaveStatus('saved');
       renderAll();
 
-      if (collabState.roomId && collabState.supabaseUrl && collabState.supabaseKey) {
-        window.addEventListener('load', () => {
-          if (window.supabase) connectSupabaseRoom(null);
-        }, { once: true });
+      initAutoSupabaseConnect();
+    }
+
+    async function initAutoSupabaseConnect() {
+      await loadRemoteSupabaseConfig();
+      const shouldConnect = collabState.roomId && collabState.supabaseUrl && collabState.supabaseKey && (!collabState.managedByServer || collabState.serverAutoConnect !== false);
+      if (!shouldConnect) return;
+
+      for (let i = 0; i < 30; i++) {
+        if (window.supabase && typeof window.supabase.createClient === 'function') break;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      if (window.supabase && typeof window.supabase.createClient === 'function') {
+        await connectSupabaseRoom(null, { silent: true });
       }
     }
 

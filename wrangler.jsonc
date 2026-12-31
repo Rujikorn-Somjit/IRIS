@@ -7,7 +7,8 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "SUPABASE_DEFAULT_ROOM": "iris-main"
+    "SUPABASE_DEFAULT_ROOM": "iris-main",
+    "SUPABASE_URL": "https://vuwkhgzbiolnijivgcyp.supabase.co"
   },
   "observability": {
     "enabled": true,

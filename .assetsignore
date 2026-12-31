@@ -1,0 +1,16 @@
+.agents/
+.claude/
+.git/
+.gitignore
+.assetsignore
+.env
+.env.*
+functions/
+worker.js
+wrangler.jsonc
+wrangler.toml
+anti.md
+iriskpad_step_1_8.md
+README.md
+.DS_Store
+Thumbs.db
